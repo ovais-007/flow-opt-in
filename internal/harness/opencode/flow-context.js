@@ -68,9 +68,9 @@ export default {
       flowSkillAttached.add(sessionID)
     }
 
-    const ensureEnabled = async (sessionID) => {
+    const ensureEnabled = async (sessionID, reprobe = false) => {
       if (enabledSessions.has(sessionID)) return true
-      if (bindingChecked.has(sessionID)) return false
+      if (bindingChecked.has(sessionID) && !reprobe) return false
       if (!bindingChecks.has(sessionID)) {
         const check = (async () => {
           const session = await ctx.session.get({ sessionID })
@@ -135,7 +135,8 @@ export default {
     await ctx.session.hook("prompt", async (event) => {
       try {
         const sessionID = event.sessionID
-        if (!(await ensureEnabled(sessionID))) return
+        if (!(await ensureEnabled(sessionID, true))) return
+        await ensureSessionStart(sessionID)
         attachFlowSkill(sessionID, event.prompt)
         pendingTurnContext.delete(sessionID)
         const turnResult = await runFlowHook(

@@ -3,6 +3,8 @@ package app
 import (
 	"encoding/json"
 	"flow/internal/flowdb"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -96,6 +98,24 @@ func TestHookSessionStartIfBoundEmitsBoundContext(t *testing.T) {
 	})
 	if !strings.Contains(out, "some-slug") {
 		t.Fatalf("expected bound task context, got:\n%s", out)
+	}
+}
+
+func TestHookSessionStartIfBoundLookupFailureReturnsError(t *testing.T) {
+	setupFlowRoot(t)
+	t.Setenv("CLAUDE_CODE_SESSION_ID", "deadbeef-1234-4567-8abc-def012345678")
+	rootFile := filepath.Join(t.TempDir(), "not-a-directory")
+	if err := os.WriteFile(rootFile, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("FLOW_ROOT", rootFile)
+	out := captureStdout(t, func() {
+		if rc := cmdHookSessionStart([]string{"--if-bound"}); rc != 1 {
+			t.Fatalf("rc=%d, want 1", rc)
+		}
+	})
+	if strings.TrimSpace(out) != "" {
+		t.Fatalf("expected no output for a failed lookup, got:\n%s", out)
 	}
 }
 

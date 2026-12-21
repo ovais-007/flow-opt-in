@@ -1,6 +1,7 @@
 package app
 
 import (
+	"database/sql"
 	"encoding/json"
 	"flow/internal/flowdb"
 	"fmt"
@@ -157,8 +158,14 @@ func cmdHookSessionStart(args []string) int {
 		return 2
 	}
 	payload, _ := readHookPayload()
-	if *ifBound && lookupBoundTask() == nil {
-		return 0
+	if *ifBound {
+		_, err := lookupBoundTaskResult()
+		if err != nil {
+			if isNoBindingErr(err) {
+				return 0
+			}
+			return 1
+		}
 	}
 	loses := hookLoses("session-start", *src, payload)
 	// The plugin copy proves the plugin loads here: it may strip the
@@ -312,21 +319,25 @@ func appendStaleVersionHint() string {
 // is unset, or the DB lookup fails. Hook code must never fail loud — a
 // hook error blocks the user's session — so all errors are swallowed
 // and treated as "unbound".
-func lookupBoundTask() *flowdb.Task {
+func lookupBoundTaskResult() (*flowdb.Task, error) {
 	sid := currentSessionID()
 	if sid == "" {
-		return nil
+		return nil, sql.ErrNoRows
 	}
 	dbPath, err := flowDBPath()
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	db, err := flowdb.OpenDB(dbPath)
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	defer db.Close()
-	t, err := flowdb.TaskBySessionID(db, sid)
+	return flowdb.TaskBySessionID(db, sid)
+}
+
+func lookupBoundTask() *flowdb.Task {
+	t, err := lookupBoundTaskResult()
 	if err != nil {
 		return nil
 	}

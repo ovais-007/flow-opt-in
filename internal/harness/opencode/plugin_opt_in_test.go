@@ -55,7 +55,11 @@ func runFlowOptInScript(t *testing.T, fakeFlow, script string) {
 		t.Fatal(err)
 	}
 	cmd := exec.Command("node", runnerPath, pluginPath)
-	cmd.Env = append(os.Environ(), "FLOW_BIN="+flowPath, "FLOW_TEST_CALLS="+filepath.Join(testDir, "calls"))
+	cmd.Env = append(os.Environ(),
+		"FLOW_BIN="+flowPath,
+		"FLOW_TEST_CALLS="+filepath.Join(testDir, "calls"),
+		"FLOW_TEST_COUNTER="+filepath.Join(testDir, "counter"),
+	)
 	if output, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("plugin behavior failed: %v\n%s", err, output)
 	}
@@ -155,6 +159,48 @@ if (invoked.some((call) => call === "hook session-start --if-bound")) {
 if (invoked.filter((call) => call === "hook session-start").length !== 1) {
   throw new Error("session-start did not run exactly once")
 }
+if (invoked.indexOf("hook session-start") > invoked.indexOf("hook user-prompt-submit")) {
+  throw new Error("session-start ran after user-prompt-submit")
+}
+`)
+}
+
+func TestFlowContextPluginLateBoundSessionEnablesOnNextPrompt(t *testing.T) {
+	fakeFlow := `#!/bin/sh
+printf '%s\n' "$*" >> "$FLOW_TEST_CALLS"
+if [ "$2" = "session-start" ] && [ "$3" = "--if-bound" ]; then
+  count=$(cat "$FLOW_TEST_COUNTER" 2>/dev/null || echo 0)
+  count=$((count + 1))
+  echo "$count" > "$FLOW_TEST_COUNTER"
+  if [ "$count" -eq 1 ]; then exit 0; fi
+  printf '%s' '{"hookSpecificOutput":{"additionalContext":"SESSION_CONTEXT"}}'
+  exit 0
+fi
+if [ "$2" = "user-prompt-submit" ]; then
+  printf '%s' '{"hookSpecificOutput":{"additionalContext":"TURN_CONTEXT"}}'
+fi
+`
+	runFlowOptInScript(t, fakeFlow, `
+const firstPrompt = { text: "ordinary before binding" }
+await hooks.prompt({ sessionID: "ses_test", prompt: firstPrompt })
+const firstEvent = contextEvent(firstPrompt.text)
+await hooks.context(firstEvent)
+if (firstEvent.messages.length !== 1) throw new Error("unbound first prompt received Flow context")
+const boundPrompt = { text: "bound after flow do --here" }
+await hooks.prompt({ sessionID: "ses_test", prompt: boundPrompt })
+const boundEvent = contextEvent(boundPrompt.text)
+await hooks.context(boundEvent)
+const injected = boundEvent.messages[0]?.content?.[0]?.text ?? ""
+if (!injected.includes("SESSION_CONTEXT") || !injected.includes("TURN_CONTEXT")) {
+  throw new Error("late-bound session did not enable on the next prompt")
+}
+if (!boundPrompt.skills?.some((skill) => skill.id === "flow")) {
+  throw new Error("late-bound prompt did not attach the Flow skill")
+}
+const invoked = await calls()
+if (invoked.filter((call) => call === "hook session-start --if-bound").length !== 2) {
+  throw new Error("late binding was not reprobed on the next real prompt")
+}
 `)
 }
 
@@ -178,6 +224,9 @@ if (!prompt.skills?.some((skill) => skill.id === "flow")) {
 const invoked = await calls()
 if (invoked.some((call) => call === "hook session-start --if-bound")) {
   throw new Error("metadata-enabled session repeated the binding probe")
+}
+if (invoked.indexOf("hook session-start") > invoked.indexOf("hook user-prompt-submit")) {
+  throw new Error("metadata-enabled session-start ran after user-prompt-submit")
 }
 `)
 }
