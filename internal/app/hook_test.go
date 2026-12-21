@@ -64,6 +64,41 @@ func TestHookSessionStartUnboundEmitsAmbientHint(t *testing.T) {
 	}
 }
 
+func TestHookSessionStartIfBoundUnboundIsNoOp(t *testing.T) {
+	setupFlowRoot(t)
+	t.Setenv("CLAUDE_CODE_SESSION_ID", "deadbeef-1234-4567-8abc-def012345678")
+	out := captureStdout(t, func() {
+		if rc := cmdHookSessionStart([]string{"--if-bound"}); rc != 0 {
+			t.Fatalf("rc=%d", rc)
+		}
+	})
+	if strings.TrimSpace(out) != "" {
+		t.Fatalf("expected no output for an unbound session, got:\n%s", out)
+	}
+}
+
+func TestHookSessionStartIfBoundEmitsBoundContext(t *testing.T) {
+	setupFlowRoot(t)
+	seedTask(t, "some-slug")
+	const sid = "deadbeef-1234-4567-8abc-def012345678"
+	db := openFlowDB(t)
+	if _, err := db.Exec(
+		`UPDATE tasks SET session_id=?, status='in-progress', session_started=? WHERE slug='some-slug'`,
+		sid, flowdb.NowISO(),
+	); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("CLAUDE_CODE_SESSION_ID", sid)
+	out := captureStdout(t, func() {
+		if rc := cmdHookSessionStart([]string{"--if-bound"}); rc != 0 {
+			t.Fatalf("rc=%d", rc)
+		}
+	})
+	if !strings.Contains(out, "some-slug") {
+		t.Fatalf("expected bound task context, got:\n%s", out)
+	}
+}
+
 // TestHookSessionStartRequiresSkillInvocation pins the invariant that
 // the injected additionalContext explicitly instructs the session to
 // invoke the flow skill via the Skill tool as its first action, and

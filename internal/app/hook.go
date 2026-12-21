@@ -152,10 +152,14 @@ func readHookPayload() (p hookPayload, ok bool) {
 func cmdHookSessionStart(args []string) int {
 	fs := flagSet("hook session-start")
 	src := hookSrcFlag(fs)
+	ifBound := fs.Bool("if-bound", false, "emit context only for a bound session")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
 	payload, _ := readHookPayload()
+	if *ifBound && lookupBoundTask() == nil {
+		return 0
+	}
 	loses := hookLoses("session-start", *src, payload)
 	// The plugin copy proves the plugin loads here: it may strip the
 	// legacy settings.json copies, whichever copy won the claim.
