@@ -11,7 +11,7 @@
 
 ## Unreleased
 
-- OpenCode sessions receive Flow session-start and per-prompt context through the flow-owned `flow-context` plugin installed with the skill.
+- OpenCode task sessions receive Flow context automatically. Ordinary sessions stay Flow-free until `/flow` enables Flow for the rest of the session.
 - `flow message` to a done or archived task now errors instead of queuing.
 
 ## v0.1.11

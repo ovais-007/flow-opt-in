@@ -91,14 +91,23 @@ esac
 const source = await readFile(process.argv[2], "utf8")
 const { default: plugin } = await import("data:text/javascript;base64," + Buffer.from(source).toString("base64"))
 let contextHook
+let promptHook
+const session = { metadata: {} }
 const ctx = {
+  command: {
+    transform: async (callback) => callback({ add: () => {} }),
+  },
   session: {
+    get: async () => session,
+    update: async (input) => { session.metadata = input.metadata },
     hook: async (name, callback) => {
       if (name === "context") contextHook = callback
+      if (name === "prompt") promptHook = callback
     },
   },
 }
 await plugin.setup(ctx)
+await promptHook({ sessionID: "ses_test", prompt: { text: "hello" } })
 const event = {
   sessionID: "ses_test",
   messages: [{ role: "user", content: [{ type: "text", text: "hello" }] }],
@@ -153,10 +162,18 @@ printf '%s' '{"hookSpecificOutput":{"additionalContext":"SESSION_CONTEXT"}}'
 const source = await readFile(process.argv[2], "utf8")
 const { default: plugin } = await import("data:text/javascript;base64," + Buffer.from(source).toString("base64"))
 let contextHook
+let promptHook
+const session = { metadata: {} }
 const ctx = {
+  command: {
+    transform: async (callback) => callback({ add: () => {} }),
+  },
   session: {
+    get: async () => session,
+    update: async (input) => { session.metadata = input.metadata },
     hook: async (name, callback) => {
       if (name === "context") contextHook = callback
+      if (name === "prompt") promptHook = callback
     },
   },
 }
@@ -195,18 +212,29 @@ func TestFlowContextPluginHandlesEarlyChildExit(t *testing.T) {
 const source = await readFile(process.argv[2], "utf8")
 const { default: plugin } = await import("data:text/javascript;base64," + Buffer.from(source).toString("base64"))
 let contextHook
+let promptHook
+const session = { metadata: {} }
 const ctx = {
+  command: {
+    transform: async (callback) => callback({ add: () => {} }),
+  },
   session: {
+    get: async () => session,
+    update: async (input) => { session.metadata = input.metadata },
     hook: async (name, callback) => {
       if (name === "context") contextHook = callback
+      if (name === "prompt") promptHook = callback
     },
   },
 }
 await plugin.setup(ctx)
 if (!contextHook) throw new Error("context hook not registered")
+session.metadata["flow.enabled"] = true
+const text = "x".repeat(16 * 1024 * 1024)
+await promptHook({ sessionID: "ses_test", prompt: { text } })
 const event = {
   sessionID: "ses_test",
-  messages: [{ role: "user", content: [{ type: "text", text: "x".repeat(16 * 1024 * 1024) }] }],
+  messages: [{ role: "user", content: [{ type: "text", text }] }],
 }
 await contextHook(event)
 `
@@ -261,10 +289,18 @@ globalThis.setTimeout = (callback, delay, ...args) => nativeSetTimeout(callback,
 const source = await readFile(process.argv[2], "utf8")
 const { default: plugin } = await import("data:text/javascript;base64," + Buffer.from(source).toString("base64"))
 let contextHook
+let promptHook
+const session = { metadata: {} }
 const ctx = {
+  command: {
+    transform: async (callback) => callback({ add: () => {} }),
+  },
   session: {
+    get: async () => session,
+    update: async (input) => { session.metadata = input.metadata },
     hook: async (name, callback) => {
       if (name === "context") contextHook = callback
+      if (name === "prompt") promptHook = callback
     },
   },
 }
